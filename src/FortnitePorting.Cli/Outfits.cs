@@ -5,19 +5,8 @@ using FortnitePorting.CUE4Parse.Extensions;
 using FortnitePorting.Exporting;
 using FortnitePorting.Exporting.Models;
 using FortnitePorting.Exporting.Styles;
-using FortnitePorting.Models.Export;
-using FortnitePorting.Services;
-using Newtonsoft.Json;
-using Serilog;
 
 namespace FortnitePorting.Cli;
-
-public enum ExportTarget
-{
-    Blender = EExportLocation.Blender,
-    Unreal = EExportLocation.Unreal,
-    AssetsFolder = EExportLocation.AssetsFolder
-}
 
 public static class Outfits
 {
@@ -25,7 +14,7 @@ public static class Outfits
     public const string LIST_DESCRIPTION = "Each outfit's id, name and styles (Channel=Style)";
     public const string ID_DESCRIPTION = "The outfit's id, e.g. Character_PlantStand";
     public const string STYLES_DESCRIPTION = "Styles as Channel=Style, e.g. Progressive=Stage2; a channel left out gets its first style, or all of them for AssetsFolder";
-    public const string TARGET_DESCRIPTION = "Blender, Unreal or AssetsFolder";
+    public const string TARGET_DESCRIPTION = Export.TARGET_DESCRIPTION;
 
     public static async Task<List<string>> ListAsync(GameFiles files, string? search, CancellationToken cancellationToken)
     {
@@ -73,45 +62,7 @@ public static class Outfits
         var asset = await files.Provider.SafeLoadPackageObjectAsync(entry.ObjectPath)
                     ?? throw new InvalidOperationException($"Failed to load {entry.ObjectPath}");
         var styles = Styles.Select(CosmeticVariants.Channels(asset).ToList(), chosenStyles, location.IsFolder);
-
-        using var client = location.IsFolder || jsonFile is not null ? null : new ExportClient(location.ServerType);
-        if (client is not null && !await client.IsRunning())
-            throw new InvalidOperationException($"The {location} plugin isn't listening on port {(int) location.ServerType}: start {location} with the Fortnite Porting plugin first.");
-
-        using var meta = new ExportDataMeta
-        {
-            Version = Program.Version,
-            ExportLocation = location,
-            AssetsRoot = settings.AssetsRoot,
-            Settings = settings.CreateExportSettings(location),
-            Provider = files
-        };
-        await using var _ = cancellationToken.Register(meta.Cancel);
-
-        var session = new ExportSession(meta);
-        ExportData data;
-        try
-        {
-            data = await session.RunAsync([session.CreateExport(DisplayName(asset), asset, EExportType.Outfit, styles)]);
-        }
-        catch (NullReferenceException e)
-        {
-            Log.Debug(e, "Export of {Id} failed", asset.Name);
-            throw new InvalidOperationException($"Fortnite Porting's exporter failed on {asset.Name}, most likely on a part it couldn't load: with texture streaming off or a Custom installation, some outfits can't be exported");
-        }
-        meta.CancellationToken.ThrowIfCancellationRequested();
-
-        if (jsonFile is not null)
-        {
-            await File.WriteAllTextAsync(jsonFile.FullName, JsonConvert.SerializeObject(data.ToPluginPayload(settings.PluginSettings(location))), cancellationToken);
-            return jsonFile.FullName;
-        }
-
-        if (client is null)
-            return meta.AssetsRoot;
-
-        await client.SendDataAsync(data.ToPluginPayload(settings.PluginSettings(location)), EExportCommandType.Data);
-        return $"Sent {asset.Name} to {location}";
+        return await Export.RunAsync(settings, files, asset, EExportType.Outfit, styles, target, null, jsonFile, cancellationToken);
     }
 
     internal static string DisplayName(UObject asset) =>

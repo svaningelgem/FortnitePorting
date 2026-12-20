@@ -1,6 +1,7 @@
 using System.CommandLine;
 using System.Reflection;
 using System.Text;
+using CUE4Parse_Conversion.Options;
 using FortnitePorting.Exporting;
 using Newtonsoft.Json;
 using Serilog;
@@ -64,7 +65,7 @@ internal static class Program
         var idArgument = new Argument<string>("id") { Description = Outfits.ID_DESCRIPTION };
         var styleOption = new Option<string[]>("--style") { Description = Outfits.STYLES_DESCRIPTION };
         var targetOption = new Option<ExportTarget>("--to") { Description = Outfits.TARGET_DESCRIPTION, DefaultValueFactory = _ => ExportTarget.Blender };
-        var jsonOption = new Option<FileInfo?>("--json") { Description = "Write the data the plugin would get to this file instead of sending it" };
+        var jsonOption = new Option<FileInfo?>("--json") { Description = Export.JSON_DESCRIPTION };
         var exportCommand = new Command("export", "Export one outfit") { idArgument, styleOption, targetOption, jsonOption };
         exportCommand.SetAction((result, cancellationToken) => Run(result.GetValue(verboseOption), async () =>
         {
@@ -72,6 +73,29 @@ internal static class Program
             var settings = CliSettings.Load(result.GetValue(settingsOption)!);
             using var files = await GameFiles.LoadAsync(settings);
             Console.WriteLine(await Outfits.ExportAsync(settings, files, result.GetValue(idArgument)!, styles, result.GetValue(targetOption), result.GetValue(jsonOption), cancellationToken));
+        }));
+
+        var weaponPathsArgument = new Argument<string[]>("paths") { Description = Weapons.PATHS_DESCRIPTION, Arity = ArgumentArity.OneOrMore };
+        var weaponTargetOption = new Option<ExportTarget>("--to") { Description = Export.TARGET_DESCRIPTION, DefaultValueFactory = _ => ExportTarget.Blender };
+        var formatOption = new Option<EMeshFormat?>("--format") { Description = Export.FORMAT_DESCRIPTION };
+        var weaponJsonOption = new Option<FileInfo?>("--json") { Description = Export.JSON_DESCRIPTION };
+        var exportWeaponCommand = new Command("export-weapon", Weapons.EXPORT_DESCRIPTION) { weaponPathsArgument, weaponTargetOption, formatOption, weaponJsonOption };
+        exportWeaponCommand.SetAction((result, cancellationToken) => Run(result.GetValue(verboseOption), async () =>
+        {
+            var paths = result.GetValue(weaponPathsArgument)!;
+            var jsonFile = result.GetValue(weaponJsonOption);
+            if (jsonFile is not null && paths.Length > 1)
+                throw new ArgumentException("--json takes one weapon at a time");
+
+            var settings = CliSettings.Load(result.GetValue(settingsOption)!);
+            using var files = await GameFiles.LoadAsync(settings);
+            foreach (var path in paths)
+            {
+                // the game files load once for all of them
+                if (paths.Length > 1)
+                    Console.WriteLine($"weapon {path.Trim()}");
+                Console.WriteLine(await Weapons.ExportAsync(settings, files, path, result.GetValue(weaponTargetOption), result.GetValue(formatOption), jsonFile, cancellationToken));
+            }
         }));
 
         var portOption = new Option<int>("--port") { Description = "Serve at http://localhost:<port>/mcp", DefaultValueFactory = _ => Mcp.DefaultPort };
@@ -88,6 +112,7 @@ internal static class Program
             findCommand,
             dumpCommand,
             exportCommand,
+            exportWeaponCommand,
             mcpCommand
         };
 

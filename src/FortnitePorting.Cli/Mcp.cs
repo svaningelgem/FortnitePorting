@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Net;
 using System.Text.Json;
+using CUE4Parse_Conversion.Options;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -48,6 +49,23 @@ internal static class Mcp
                     ([Description(Weapons.SEARCH_DESCRIPTION)] string? search = null, CancellationToken cancellationToken = default) =>
                         Report(async () => string.Join('\n', await Weapons.ListAsync(await files.Value, search, cancellationToken))),
                     new McpServerToolCreateOptions { Name = "list_weapons", Description = Weapons.LIST_DESCRIPTION, ReadOnly = true }),
+                McpServerTool.Create(
+                    ([Description(Weapons.PATH_DESCRIPTION)] string path,
+                        [Description(Export.TARGET_DESCRIPTION)] ExportTarget to = ExportTarget.Blender,
+                        [Description(Export.FORMAT_DESCRIPTION)] EMeshFormat? format = null,
+                        CancellationToken cancellationToken = default) => Report(async () =>
+                    {
+                        await exporting.WaitAsync(cancellationToken);
+                        try
+                        {
+                            return await Weapons.ExportAsync(settings, await files.Value, path, to, format, null, cancellationToken);
+                        }
+                        finally
+                        {
+                            exporting.Release();
+                        }
+                    }),
+                    new McpServerToolCreateOptions { Name = "export_weapon", Description = Weapons.EXPORT_DESCRIPTION + "; an AssetsFolder export lists the files it wrote" }),
                 McpServerTool.Create(
                     ([Description(Assets.SEARCH_DESCRIPTION)] string search, [Description(Assets.LIMIT_DESCRIPTION)] int limit = Assets.DefaultLimit) =>
                         Report(async () => string.Join('\n', Assets.Find(await files.Value, search, limit))),

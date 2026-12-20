@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using CUE4Parse.UE4.Assets.Exports;
 using CUE4Parse.UE4.Assets.Objects;
 using CUE4Parse.UE4.Objects.UObject;
+using CUE4Parse_Conversion.Options;
 using FortnitePorting.CUE4Parse.Extensions;
 using FortnitePorting.Exporting;
 
@@ -11,6 +12,9 @@ public static class Weapons
 {
     public const string SEARCH_DESCRIPTION = "Only the weapons whose id or name contains this";
     public const string LIST_DESCRIPTION = "Each weapon's path, name and stats row (DataTable:Row), for dump";
+    public const string EXPORT_DESCRIPTION = "Export weapons: their meshes with their materials, and their icons in an AssetsFolder export";
+    public const string PATH_DESCRIPTION = "The weapon's path, as list weapons prints it, e.g. /TurtlePecanWeaponGameplay/Gameplay/FastAR/WID_TurtlePecan_FastAR_SR";
+    public const string PATHS_DESCRIPTION = "One or more weapon paths, as list weapons prints them, e.g. /TurtlePecanWeaponGameplay/Gameplay/FastAR/WID_TurtlePecan_FastAR_SR";
 
     private static readonly RegistryFilter Filter = new(
         ClassNames: ["FortWeaponRangedItemDefinition", "FortWeaponMeleeItemDefinition", "FortWeaponMeleeDualWieldItemDefinition",
@@ -37,6 +41,13 @@ public static class Weapons
             .ThenBy(weapon => weapon.Asset.Name, StringComparer.OrdinalIgnoreCase)
             .Select(weapon => $"{weapon.Asset.GetPathName()}\t{weapon.Name}\t{StatsRow(weapon.Asset)}")
             .ToList();
+    }
+
+    public static async Task<string> ExportAsync(CliSettings settings, GameFiles files, string path, ExportTarget target, EMeshFormat? format, FileInfo? jsonFile, CancellationToken cancellationToken)
+    {
+        var asset = (await Assets.LoadAsync(files, path)).FirstOrDefault(export => Filter.ClassNames.Contains(export.ExportType))
+                    ?? throw new ArgumentException($"{path} holds no weapon: see list weapons");
+        return await Export.RunAsync(settings, files, asset, EExportType.Item, [], target, format, jsonFile, cancellationToken);
     }
 
     private static string StatsRow(UObject weapon) =>

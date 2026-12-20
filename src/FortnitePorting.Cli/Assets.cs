@@ -1,3 +1,4 @@
+using CUE4Parse.UE4.Assets.Exports;
 using CUE4Parse.UE4.Assets.Exports.Engine;
 using FortnitePorting.CUE4Parse.Extensions;
 using Newtonsoft.Json;
@@ -25,7 +26,7 @@ public static class Assets
 
     public static async Task<string> DumpAsync(GameFiles files, string path, string? row)
     {
-        var exports = (await files.Provider.LoadAllObjectsAsync(PackagePath(path))).ToList();
+        var exports = await LoadAsync(files, path);
         if (row is null)
             return JsonConvert.SerializeObject(exports, Formatting.Indented);
 
@@ -38,6 +39,20 @@ public static class Assets
             throw new ArgumentException($"{path} has no row {row}");
 
         return JsonConvert.SerializeObject(match.Value, Formatting.Indented);
+    }
+
+    // Every export of the package at path, as find prints it or as an object path.
+    internal static async Task<List<UObject>> LoadAsync(GameFiles files, string path)
+    {
+        path = path.Trim();
+        try
+        {
+            return (await files.Provider.LoadAllObjectsAsync(PackagePath(path))).ToList();
+        }
+        catch (KeyNotFoundException)
+        {
+            throw new ArgumentException($"No game file {path}: see find");
+        }
     }
 
     // object paths end in .ObjectName, package paths don't
