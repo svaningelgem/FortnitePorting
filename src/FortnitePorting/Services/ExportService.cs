@@ -283,7 +283,7 @@ public class ExportService(
         try
         {
             if (ProcessExtensions.GetRunningProcess(launchPath) is null)
-                app.Launch(launchPath);
+                app.LaunchDetached(launchPath);
 
             app.RefocusMainWindow();
 

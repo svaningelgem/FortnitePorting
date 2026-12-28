@@ -66,7 +66,7 @@ public class AppService(UpdateService updates) : IService
 
     private async Task StartAsync()
     {
-        var hasUpdate = !Globals.IsDevBuild && await TryCheckForUpdateAsync();
+        var hasUpdate = !Globals.IsDevBuild && AppSettings.Application.AutoUpdate && await TryCheckForUpdateAsync();
         await TaskService.RunDispatcherAsync(() =>
         {
             if (hasUpdate)
@@ -248,6 +248,7 @@ public class AppService(UpdateService updates) : IService
 
         Mcp.Sync();
 
+        TaskService.Run(FeatureFlags.Initialize);
         TaskService.Run(AppWM.Initialize);
 
         if (AppSettings.Installation is { FinishedSetup: true, CurrentProfile: null })
@@ -309,6 +310,18 @@ public class AppService(UpdateService updates) : IService
     public void Launch(string location, bool shellExecute = true)
     {
         Process.Start(new ProcessStartInfo { FileName = location, UseShellExecute = shellExecute });
+    }
+
+    public void LaunchDetached(string location)
+    {
+        var fullPath = Path.GetFullPath(location);
+        Process.Start(new ProcessStartInfo
+        {
+            FileName = "explorer.exe",
+            Arguments = $"\"{fullPath}\"",
+            WorkingDirectory = Path.GetDirectoryName(fullPath) ?? Environment.CurrentDirectory,
+            UseShellExecute = true
+        });
     }
 
     public void SetMainWindowTopmost(bool topmost, bool applyImmediately = false)
